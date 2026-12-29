@@ -1,0 +1,318 @@
+import { useMemo, useState } from 'react';
+import {
+  Check,
+  Code2,
+  Copy,
+  Download,
+  Info,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import { downloadXml } from '../lib/download';
+import { parseWorkbook, readWorkbookFromArrayBuffer, type Dataset } from '../lib/excelReader';
+import { buildSampleErrorWorkbook, downloadTemplate } from '../lib/templateWorkbook';
+import { autoFixDataset, buildCoretaxXml, validateDataset } from '../lib/validator';
+import { IssueTable, type IssueFilter } from './IssueTable';
+import { PartnerCards } from './PartnerCards';
+import { SummaryCards } from './SummaryCards';
+import { UploadZone } from './UploadZone';
+
+const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+
+export function ValidatorApp() {
+  const [dataset, setDataset] = useState<Dataset | null>(null);
+  const [sellerTinInput, setSellerTinInput] = useState('');
+  const [filter, setFilter] = useState<IssueFilter>('all');
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [xmlPreview, setXmlPreview] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const validation = useMemo(() => {
+    if (!dataset) return null;
+    return validateDataset(dataset, { sellerTin: sellerTinInput });
+  }, [dataset, sellerTinInput]);
+
+  const fixableCount = useMemo(() => {
+    if (!validation) return 0;
+    return validation.issues.filter((i) => i.fixable).length;
+  }, [validation]);
+
+  const handleFileSelected = (file: File) => {
+    setLoadError(null);
+    setStatusMessage(null);
+    setXmlPreview(null);
+    setCopied(false);
+
+    const lower = file.name.toLowerCase();
+    if (!lower.endsWith('.xlsx') && !lower.endsWith('.xls')) {
+      setLoadError('Format file belum didukung. Unggah file Excel berekstensi .xlsx atau .xls.');
+      return;
+    }
+
+    if (file.size > MAX_FILE_BYTES) {
+      setLoadError('Ukuran file melebihi batas 10 MB. Pecah file menjadi beberapa batch yang lebih kecil.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onerror = () => {
+      setLoadError('Gagal membaca file dari perangkat Anda. Coba pilih ulang file tersebut.');
+    };
+    reader.onload = () => {
+      try {
+        const result = reader.result;
+        if (!(result instanceof ArrayBuffer)) {
+          setLoadError('Data file tidak valid.');
+          return;
+        }
+        const wb = readWorkbookFromArrayBuffer(result);
+        const parsed = parseWorkbook(wb, file.name);
+        setDataset(parsed);
+        setFilter('all');
+        setStatusMessage(`Berhasil membaca "${file.name}" secara lokal di browser.`);
+      } catch {
+        setLoadError('File Excel tidak dapat diurai. Pastikan file tidak rusak dan tidak diproteksi kata sandi.');
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  };
+
+  const handleDownloadTemplate = () => {
+    downloadTemplate('Template-CekXML-Coretax.xlsx');
+    setStatusMessage('Template Excel 2-sheet berhasil dibuat dan diunduh langsung di browser.');
+  };
+
+  const handleLoadSample = () => {
+    setLoadError(null);
+    setXmlPreview(null);
+    setCopied(false);
+    // Baca langsung workbook in-memory agar format E+ pada sel sampel tetap utuh terdeteksi
+    const wb = buildSampleErrorWorkbook();
+    const parsed = parseWorkbook(wb, 'Data-Contoh-Error.xlsx');
+    setDataset(parsed);
+    setFilter('all');
+    setStatusMessage(
+      'Data contoh berhasil dimuat dengan beberapa jenis error nyata (format ilmiah E+, ID TKU kurang digit, tanggal non-ISO, karakter kontrol, spasi berlebih, detail yatim, dan PPN kode 04).',
+    );
+  };
+
+  const handleAutoFix = () => {
+    if (!dataset) return;
+    const { dataset: fixed, changes } = autoFixDataset(dataset);
+    setDataset(fixed);
+    setXmlPreview(null);
+    setCopied(false);
+    if (changes > 0) {
+      setStatusMessage(
+        `Perbaikan otomatis selesai: ${changes} sel dirapikan (karakter kontrol, spasi berlebih, format tanggal & angka). Error struktural/NPWP E+ tetap perlu diperbaiki di Excel.`,
+      );
+    } else {
+      setStatusMessage('Tidak ada karakter kontrol, spasi berlebih, atau format tanggal yang perlu diperbaiki lagi.');
+    }
+  };
+
+  const handlePreviewXml = () => {
+    if (!dataset || !validation) return;
+    const tin = validation.resolvedSellerTin ?? '';
+    const xml = buildCoretaxXml(dataset, tin);
+    setXmlPreview(xml);
+    setCopied(false);
+  };
+
+  const handleDownloadXml = () => {
+    if (!dataset || !validation || validation.summary.errorCount > 0) return;
+    const tin = validation.resolvedSellerTin ?? '';
+    const xml = buildCoretaxXml(dataset, tin);
+    downloadXml(xml);
+    setStatusMessage('File XML (UTF-8 tanpa BOM) berhasil dibuat dan diunduh.');
+  };
+
+  const handleCopyXml = async () => {
+    if (!xmlPreview) return;
+    try {
+      await navigator.clipboard.writeText(xmlPreview);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = xmlPreview;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      } finally {
+        document.body.removeChild(textarea);
+      }
+    }
+  };
+
+  const autoTinPlaceholder =
+    validation?.resolvedSellerTin && !sellerTinInput.trim()
+      ? `Otomatis dari IDTKUPenjual: ${validation.resolvedSellerTin}`
+      : 'Contoh: 0012345678901234 (opsional)';
+
+  return (
+    <div className="space-y-5">
+      <UploadZone
+        fileName={dataset?.fileName ?? null}
+        errorMessage={loadError}
+        onFileSelected={handleFileSelected}
+        onDownloadTemplate={handleDownloadTemplate}
+        onLoadSample={handleLoadSample}
+      />
+
+      {statusMessage && (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900"
+        >
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-700" aria-hidden="true" />
+          <p>{statusMessage}</p>
+        </div>
+      )}
+
+      {dataset && validation && (
+        <div className="space-y-5">
+          {/* Input Opsional TIN Penjual */}
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:flex sm:items-end sm:justify-between sm:gap-4">
+            <div className="flex-1">
+              <label
+                htmlFor="seller-tin-input"
+                className="block text-sm font-semibold text-navy-900"
+              >
+                NPWP 16 Digit Penjual (<code className="text-xs">&lt;TIN&gt;</code>)
+              </label>
+              <p className="mt-0.5 text-xs text-slate-600">
+                Opsional. Jika dikosongkan dan <code className="text-[11px]">IDTKUPenjual</code> 22 digit valid, otomatis diisi dari 16 digit pertamanya.
+              </p>
+            </div>
+            <div className="mt-2 sm:mt-0 sm:w-80">
+              <input
+                id="seller-tin-input"
+                data-testid="seller-tin-input"
+                type="text"
+                inputMode="numeric"
+                maxLength={22}
+                value={sellerTinInput}
+                onChange={(e) => setSellerTinInput(e.target.value)}
+                placeholder={autoTinPlaceholder}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-navy-900 placeholder:font-sans placeholder:text-xs placeholder:text-slate-400 focus:border-navy-700 focus:outline-none focus:ring-2 focus:ring-navy-700/20"
+              />
+            </div>
+          </div>
+
+          <SummaryCards summary={validation.summary} />
+
+          {/* Bar Aksi Validasi & Ekspor */}
+          <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={handleAutoFix}
+                disabled={fixableCount === 0}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-950 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                <span>
+                  Perbaiki Otomatis (Karakter, Spasi &amp; Tanggal)
+                  {fixableCount > 0 ? ` · ${fixableCount}` : ''}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handlePreviewXml}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-navy-800 bg-white px-4 py-2.5 text-sm font-semibold text-navy-900 transition hover:bg-navy-50"
+              >
+                <Code2 className="h-4 w-4" aria-hidden="true" />
+                <span>Preview XML</span>
+              </button>
+            </div>
+
+            <div className="flex flex-col items-start gap-1 lg:items-end">
+              <button
+                type="button"
+                onClick={handleDownloadXml}
+                disabled={validation.summary.errorCount > 0}
+                className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 lg:w-auto"
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                <span>Unduh File .xml (UTF-8 tanpa BOM)</span>
+              </button>
+              {validation.summary.errorCount > 0 && (
+                <p className="text-xs font-medium text-rose-700">
+                  Perbaiki {validation.summary.errorCount} error kritis terlebih dahulu sebelum mengunduh.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Preview XML */}
+          {xmlPreview !== null && (
+            <div className="overflow-hidden rounded-2xl border border-slate-300 bg-navy-950 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/80 bg-navy-900 px-4 py-3 text-white">
+                <div className="flex items-center gap-2 text-sm font-semibold">
+                  <Code2 className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+                  <span>Preview XML Coretax (UTF-8 tanpa BOM)</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyXml}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/20"
+                  >
+                    {copied ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+                        <span>Tersalin!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Copy</span>
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setXmlPreview(null)}
+                    aria-label="Tutup preview XML"
+                    className="inline-flex cursor-pointer items-center justify-center rounded-md bg-white/10 p-1.5 text-slate-200 transition hover:bg-white/20"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+
+              {validation.summary.errorCount > 0 && (
+                <div className="border-b border-amber-500/40 bg-amber-950/70 px-4 py-2 text-xs text-amber-100">
+                  Peringatan: masih terdapat {validation.summary.errorCount} error kritis. Preview ini hanya untuk inspeksi — selesaikan semua error sebelum impor ke Coretax.
+                </div>
+              )}
+
+              <pre
+                data-testid="xml-preview"
+                className="max-h-[420px] overflow-auto p-4 font-mono text-xs leading-relaxed text-emerald-100"
+              >
+                {xmlPreview}
+              </pre>
+            </div>
+          )}
+
+          <IssueTable
+            issues={validation.issues}
+            filter={filter}
+            onFilterChange={setFilter}
+          />
+
+          <PartnerCards />
+        </div>
+      )}
+    </div>
+  );
+}

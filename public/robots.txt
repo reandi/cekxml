@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://cekxml.pages.dev/sitemap.xml
+Sitemap: https://cekxml.pages.dev/sitemap-index.xml

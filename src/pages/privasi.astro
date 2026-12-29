@@ -1,0 +1,63 @@
+---
+import { SITE_NAME } from '../config/site';
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout
+  title={`Kebijakan Privasi & Zero Upload | ${SITE_NAME}`}
+  description="Penjelasan arsitektur privasi CekXML: seluruh file Excel dan XML faktur pajak diproses 100% lokal di browser tanpa unggahan ke server, tanpa database, dan tanpa cookie pelacak."
+  path="/privasi/"
+>
+  <article class="mx-auto max-w-3xl px-4 py-10 sm:px-6">
+    <h1 class="text-2xl font-extrabold tracking-tight text-navy-900 sm:text-3xl">
+      Kebijakan Privasi — 100% Zero Upload
+    </h1>
+    <p class="mt-3 text-base leading-relaxed text-slate-600">
+      Data faktur pajak memuat informasi sensitif perusahaan seperti NPWP, nama dan alamat pelanggan, nilai penjualan, serta PPN. Karena itu, CekXML dibangun sebagai aplikasi statis murni tanpa server backend dan tanpa database.
+    </p>
+
+    <div class="mt-8 space-y-6 text-sm leading-relaxed text-slate-700 sm:text-base">
+      <section class="rounded-xl border border-emerald-200 bg-emerald-50/70 p-5">
+        <h2 class="text-lg font-bold text-emerald-950">Komitmen Pemrosesan Lokal</h2>
+        <ul class="mt-2 list-disc space-y-1.5 pl-5 text-emerald-900">
+          <li>File Excel (<code>.xlsx</code> / <code>.xls</code>) dibaca memakai API browser lokal (<code>FileReader</code>).</li>
+          <li>Pembuatan template Excel dan file XML (<code>.xml</code>) berlangsung sepenuhnya di memori tab browser Anda memakai <code>Blob</code> dan <code>URL.createObjectURL</code>.</li>
+          <li>Tidak ada permintaan jaringan eksternal atau unggahan ke server pihak mana pun saat Anda memvalidasi atau mengonversi file.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 class="text-lg font-bold text-navy-900">Penyimpanan Browser &amp; Offline (PWA)</h2>
+        <p class="mt-2">
+          CekXML tidak menyimpan isi faktur pajak ke <code>localStorage</code>, <code>sessionStorage</code>, maupun <code>IndexedDB</code>. Begitu tab browser ditutup atau dimuat ulang, seluruh data faktur di memori langsung terhapus.
+        </p>
+        <p class="mt-2">
+          Service worker PWA hanya menyimpan file statis aplikasi (HTML, CSS, JavaScript, ikon, dan manifest) agar halaman tetap dapat dibuka saat koneksi internet terputus.
+        </p>
+      </section>
+
+      <section>
+        <h2 class="text-lg font-bold text-navy-900">Cookie &amp; Pelacakan</h2>
+        <p class="mt-2">
+          CekXML tidak memasang cookie pelacak, pixel iklan, maupun skrip analitik pihak ketiga. Jika di kemudian hari terdapat kartu rekomendasi sponsor opsional, tautannya bersifat statis keluar (<code>rel="noopener noreferrer sponsored"</code>) dan tidak menerima data file Anda.
+        </p>
+      </section>
+
+      <section>
+        <h2 class="text-lg font-bold text-navy-900">Cara Memverifikasi Sendiri</h2>
+        <p class="mt-2">
+          Anda dapat membuka DevTools browser (F12 → tab Network), atau mematikan koneksi internet setelah halaman terbuka, lalu memuat file Excel ke CekXML. Tidak ada data yang berpindah keluar dari perangkat Anda.
+        </p>
+      </section>
+    </div>
+
+    <div class="mt-8">
+      <a
+        href="/"
+        class="inline-flex items-center rounded-lg bg-navy-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-navy-800"
+      >
+        ← Kembali ke Validator CekXML
+      </a>
+    </div>
+  </article>
+</BaseLayout>

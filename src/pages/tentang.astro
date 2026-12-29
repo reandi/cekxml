@@ -1,0 +1,63 @@
+---
+import { DISCLAIMER_TEXT, SITE_NAME } from '../config/site';
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout
+  title={`Tentang ${SITE_NAME} — Validator Excel ke XML Coretax`}
+  description="Mengenal CekXML, alat bantu independen gratis berbasis browser untuk validasi dan konversi Excel ke XML Faktur Pajak Keluaran Coretax tanpa backend."
+  path="/tentang/"
+>
+  <article class="mx-auto max-w-3xl px-4 py-10 sm:px-6">
+    <h1 class="text-2xl font-extrabold tracking-tight text-navy-900 sm:text-3xl">
+      Tentang {SITE_NAME}
+    </h1>
+    <p class="mt-3 text-base leading-relaxed text-slate-600">
+      CekXML adalah alat bantu web independen untuk staf pajak, tim akuntansi, dan UMKM yang ingin memvalidasi file Excel serta mengonversinya menjadi file XML Faktur Pajak Keluaran sesuai struktur umum Coretax (PER-11/PJ/2025) tanpa perlu memasang aplikasi tambahan atau makro berbahaya.
+    </p>
+
+    <div class="mt-8 space-y-6 text-sm leading-relaxed text-slate-700 sm:text-base">
+      <section>
+        <h2 class="text-lg font-bold text-navy-900">Mengapa CekXML Dibuat?</h2>
+        <p class="mt-2">
+          Banyak kegagalan impor XML berasal dari kesalahan teknis sederhana di spreadsheet: NPWP 16 digit yang berubah menjadi notasi ilmiah E+, tanggal Excel yang tersimpan sebagai angka serial 46023, karakter <code>&amp;</code> atau kontrol tersembunyi hasil copy-paste, maupun ketidaksesuaian perhitungan DPP Nilai Lain 11/12 dan PPN 12% pada kode transaksi 04.
+        </p>
+        <p class="mt-2">
+          Dengan mengecek semua kesalahan itu secara lokal sebelum masuk ke portal, waktu tim pajak tidak habis untuk menebak-nebak pesan error di layar impor.
+        </p>
+      </section>
+
+      <section>
+        <h2 class="text-lg font-bold text-navy-900">Teknologi yang Digunakan</h2>
+        <ul class="mt-2 list-disc space-y-1.5 pl-5">
+          <li><strong>Astro &amp; React (Static Site):</strong> Halaman ringan tanpa server aplikasi atau database.</li>
+          <li><strong>SheetJS (<code>xlsx</code>):</strong> Membaca dan membuat template Excel 2-sheet langsung di browser.</li>
+          <li><strong><code>fast-xml-parser</code> (<code>XMLBuilder</code>):</strong> Membangun output XML valid dengan escaping karakter otomatis.</li>
+          <li><strong>Progressive Web App (PWA):</strong> Bisa dipasang dan dipakai offline setelah kunjungan pertama.</li>
+        </ul>
+      </section>
+
+      <section class="rounded-xl border border-amber-200 bg-amber-50/70 p-5">
+        <h2 class="text-lg font-bold text-amber-950">Disclaimer Independen</h2>
+        <p class="mt-2 text-amber-950">
+          {DISCLAIMER_TEXT}
+        </p>
+      </section>
+    </div>
+
+    <div class="mt-8 flex flex-wrap gap-3">
+      <a
+        href="/"
+        class="inline-flex items-center rounded-lg bg-navy-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-navy-800"
+      >
+        Buka Validator
+      </a>
+      <a
+        href="/panduan/"
+        class="inline-flex items-center rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-navy-900 transition hover:bg-slate-50"
+      >
+        Lihat Panduan Error
+      </a>
+    </div>
+  </article>
+</BaseLayout>
