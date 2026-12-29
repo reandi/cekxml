@@ -6,6 +6,8 @@ import {
   SHEET_FAKTUR,
   type ColumnDef,
 } from '../config/coretaxSchema';
+import { getCell, type Dataset, type RawRow } from './excelReader';
+import { parseNumberLoose } from './normalize';
 
 function textCell(value: string): XLSX.CellObject {
   return { t: 's', v: value, z: '@' };
@@ -41,18 +43,71 @@ function makeSheet(columns: readonly ColumnDef[], rows: Array<Record<string, XLS
   return ws;
 }
 
+function rowsToSheetCells(
+  rows: RawRow[],
+  columns: readonly ColumnDef[],
+): Array<Record<string, XLSX.CellObject>> {
+  return rows.map((row) => {
+    const out: Record<string, XLSX.CellObject> = {};
+    for (const col of columns) {
+      const cell = getCell(row, col.key);
+      if (col.type === 'number' || col.type === 'rate') {
+        if (cell.kind === 'number' && cell.num !== null) {
+          out[col.key] = numCell(cell.num);
+        } else if (cell.text.trim() !== '') {
+          const parsed = parseNumberLoose(cell.text, {
+            preferDecimalDot: col.key === 'JumlahBarangJasa',
+          });
+          if (parsed.value !== null && !parsed.ambiguousDecimalDot) {
+            out[col.key] = numCell(parsed.value);
+          } else {
+            out[col.key] = textCell(cell.text);
+          }
+        } else {
+          out[col.key] = textCell('');
+        }
+      } else {
+        // Semua kolom identitas (NPWP 16 digit, ID TKU 22 digit), tanggal, kode, dan teks wajib format Text (@)
+        out[col.key] = textCell(cell.text);
+      }
+    }
+    return out;
+  });
+}
+
+export function buildWorkbookFromDataset(ds: Dataset): XLSX.WorkBook {
+  const wb = XLSX.utils.book_new();
+  const fakturCells = rowsToSheetCells(ds.faktur, FAKTUR_COLUMNS);
+  const detailCells = rowsToSheetCells(ds.detail, DETAIL_COLUMNS);
+  XLSX.utils.book_append_sheet(wb, makeSheet(FAKTUR_COLUMNS, fakturCells), SHEET_FAKTUR);
+  XLSX.utils.book_append_sheet(wb, makeSheet(DETAIL_COLUMNS, detailCells), SHEET_DETAIL);
+  return wb;
+}
+
+export function buildDefaultFixedExcelFilename(date: Date = new Date()): string {
+  const y = Math.max(2027, date.getFullYear());
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `CekXML-Perbaikan-${y}${m}${d}.xlsx`;
+}
+
+export function downloadDatasetWorkbook(ds: Dataset, fileName?: string): void {
+  const wb = buildWorkbookFromDataset(ds);
+  XLSX.writeFile(wb, fileName ?? buildDefaultFixedExcelFilename());
+}
+
 export function buildTemplateWorkbook(): XLSX.WorkBook {
   const wb = XLSX.utils.book_new();
 
   const fakturRows: Array<Record<string, XLSX.CellObject>> = [
     {
       Baris: textCell('1'),
-      TanggalFaktur: textCell('2026-01-15'),
+      TanggalFaktur: textCell('2027-01-15'),
       JenisFaktur: textCell('Normal'),
       KodeTransaksi: textCell('04'),
       KeteranganTambahan: textCell(''),
       DokumenPendukung: textCell(''),
-      Referensi: textCell('INV/2026/001'),
+      Referensi: textCell('INV/2027/001'),
       CapFasilitas: textCell(''),
       IDTKUPenjual: textCell('0012345678901234000000'),
       NPWPPembeli: textCell('0987654321098765'),
@@ -66,12 +121,12 @@ export function buildTemplateWorkbook(): XLSX.WorkBook {
     },
     {
       Baris: textCell('2'),
-      TanggalFaktur: textCell('2026-01-18'),
+      TanggalFaktur: textCell('2027-01-18'),
       JenisFaktur: textCell('Normal'),
       KodeTransaksi: textCell('04'),
       KeteranganTambahan: textCell(''),
       DokumenPendukung: textCell(''),
-      Referensi: textCell('INV/2026/002'),
+      Referensi: textCell('INV/2027/002'),
       CapFasilitas: textCell(''),
       IDTKUPenjual: textCell('0012345678901234000000'),
       NPWPPembeli: textCell('0000000000000000'),
@@ -149,12 +204,12 @@ export function buildSampleErrorWorkbook(): XLSX.WorkBook {
     {
       Baris: textCell('1'),
       // Sengaja format DD/MM/YYYY agar terdeteksi E_DATE_FORMAT
-      TanggalFaktur: textCell('15/01/2026'),
+      TanggalFaktur: textCell('15/01/2027'),
       JenisFaktur: textCell('Normal'),
       KodeTransaksi: textCell('04'),
       KeteranganTambahan: textCell(''),
       DokumenPendukung: textCell(''),
-      Referensi: textCell('INV/ERR/001'),
+      Referensi: textCell('INV/2027/ERR01'),
       CapFasilitas: textCell(''),
       // Sengaja 21 digit agar terdeteksi E_ID_LENGTH
       IDTKUPenjual: textCell('001234567890123400000'),
@@ -171,13 +226,13 @@ export function buildSampleErrorWorkbook(): XLSX.WorkBook {
     },
     {
       Baris: textCell('2'),
-      // Sengaja Excel serial date (46023 = 2026-01-01)
-      TanggalFaktur: numCell(46023),
+      // Sengaja Excel serial date (46388 = 2027-01-01)
+      TanggalFaktur: numCell(46388),
       JenisFaktur: textCell('Normal'),
       KodeTransaksi: textCell('04'),
       KeteranganTambahan: textCell(''),
       DokumenPendukung: textCell(''),
-      Referensi: textCell('INV/ERR/002'),
+      Referensi: textCell('INV/2027/ERR02'),
       CapFasilitas: textCell(''),
       IDTKUPenjual: textCell('0012345678901234000000'),
       NPWPPembeli: textCell('0812345678901234'),

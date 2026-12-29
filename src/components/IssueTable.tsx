@@ -1,15 +1,56 @@
-import { AlertTriangle, BookOpen, CheckCircle2, XCircle } from 'lucide-react';
+import { useState } from 'react';
+import {
+  AlertTriangle,
+  BookOpen,
+  Check,
+  CheckCircle2,
+  Pencil,
+  X,
+  XCircle,
+} from 'lucide-react';
+import { DETAIL_COLUMNS, FAKTUR_COLUMNS } from '../config/coretaxSchema';
 import type { Issue } from '../lib/validator';
 
 export type IssueFilter = 'all' | 'error' | 'warning';
+
+const FAKTUR_COL_SET = new Set(FAKTUR_COLUMNS.map((c) => c.key));
+const DETAIL_COL_SET = new Set(DETAIL_COLUMNS.map((c) => c.key));
 
 interface IssueTableProps {
   issues: Issue[];
   filter: IssueFilter;
   onFilterChange: (next: IssueFilter) => void;
+  onEditCell?: (
+    sheet: 'Faktur' | 'DetailFaktur',
+    excelRow: number,
+    column: string,
+    nextValue: string,
+  ) => void;
+  getRawCellValue?: (
+    sheet: 'Faktur' | 'DetailFaktur',
+    excelRow: number,
+    column: string,
+  ) => string | undefined;
 }
 
-export function IssueTable({ issues, filter, onFilterChange }: IssueTableProps) {
+function isEditableCell(issue: Issue): issue is Issue & { sheet: 'Faktur' | 'DetailFaktur'; excelRow: number } {
+  if (issue.excelRow === null || issue.excelRow < 2) return false;
+  if (issue.code === 'E_MISSING_COLUMN') return false;
+  if (issue.sheet === 'Faktur') return FAKTUR_COL_SET.has(issue.column);
+  if (issue.sheet === 'DetailFaktur') return DETAIL_COL_SET.has(issue.column);
+  return false;
+}
+
+export function IssueTable({
+  issues,
+  filter,
+  onFilterChange,
+  onEditCell,
+  getRawCellValue,
+}: IssueTableProps) {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftValue, setDraftValue] = useState('');
+
   const errorCount = issues.filter((i) => i.severity === 'error').length;
   const warningCount = issues.filter((i) => i.severity === 'warning').length;
 
@@ -18,6 +59,25 @@ export function IssueTable({ issues, filter, onFilterChange }: IssueTableProps) 
     if (filter === 'warning') return issue.severity === 'warning';
     return true;
   });
+
+  const startEdit = (issue: Issue) => {
+    if (!isEditableCell(issue)) return;
+    const raw = getRawCellValue?.(issue.sheet, issue.excelRow, issue.column);
+    setEditingId(issue.id);
+    setDraftValue(raw !== undefined ? raw : issue.value);
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+    setDraftValue('');
+  };
+
+  const commitEdit = (issue: Issue) => {
+    if (!onEditCell || !isEditableCell(issue)) return;
+    onEditCell(issue.sheet, issue.excelRow, issue.column, draftValue);
+    setEditingId(null);
+    setDraftValue('');
+  };
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -77,13 +137,13 @@ export function IssueTable({ issues, filter, onFilterChange }: IssueTableProps) 
           <CheckCircle2 className="h-10 w-10 text-emerald-600" aria-hidden="true" />
           <p className="mt-2 text-sm font-semibold text-navy-900">
             {issues.length === 0
-              ? 'Tidak ada masalah ditemukan! Data siap dikonversi ke XML.'
+              ? 'Tidak ada masalah ditemukan! Data siap digunakan.'
               : 'Tidak ada item untuk filter yang dipilih.'}
           </p>
         </div>
       ) : (
         <div className="max-w-full overflow-x-auto">
-          <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+          <table className="w-full min-w-[780px] border-collapse text-left text-sm">
             <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
               <tr>
                 <th className="px-4 py-3">Status</th>
@@ -98,10 +158,14 @@ export function IssueTable({ issues, filter, onFilterChange }: IssueTableProps) 
             <tbody className="divide-y divide-slate-100">
               {filtered.map((issue) => {
                 const isError = issue.severity === 'error';
+                const canEdit = Boolean(onEditCell) && isEditableCell(issue);
+                const isEditing = editingId === issue.id;
+
                 return (
                   <tr
                     key={issue.id}
                     data-issue-code={issue.code}
+                    data-issue-column={issue.column}
                     className={isError ? 'bg-rose-50/30' : 'bg-amber-50/20'}
                   >
                     <td className="px-4 py-3 align-top whitespace-nowrap">
@@ -132,10 +196,63 @@ export function IssueTable({ issues, filter, onFilterChange }: IssueTableProps) 
                     <td className="px-3 py-3 align-top whitespace-nowrap font-mono text-xs text-navy-900">
                       {issue.column}
                     </td>
-                    <td className="max-w-[160px] px-3 py-3 align-top">
-                      <code className="block break-all rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-800">
-                        {issue.value || '(kosong)'}
-                      </code>
+                    <td className="max-w-[240px] px-3 py-3 align-top">
+                      {isEditing ? (
+                        <div className="space-y-1.5">
+                          <input
+                            type="text"
+                            data-testid="inline-edit-input"
+                            aria-label={`Edit nilai ${issue.column} baris ${issue.excelRow}`}
+                            value={draftValue}
+                            onChange={(e) => setDraftValue(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                commitEdit(issue);
+                              } else if (e.key === 'Escape') {
+                                e.preventDefault();
+                                cancelEdit();
+                              }
+                            }}
+                            autoFocus
+                            className="w-full min-w-[180px] rounded-md border border-navy-700 bg-white px-2 py-1 font-mono text-xs text-navy-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-navy-700/20"
+                          />
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => commitEdit(issue)}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-emerald-800"
+                            >
+                              <Check className="h-3 w-3" aria-hidden="true" />
+                              <span>Simpan</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={cancelEdit}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                            >
+                              <X className="h-3 w-3" aria-hidden="true" />
+                              <span>Batal</span>
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col items-start gap-1.5">
+                          <code className="block max-w-full break-all rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-800">
+                            {issue.value || '(kosong)'}
+                          </code>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => startEdit(issue)}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded border border-navy-700/30 bg-navy-50 px-2 py-0.5 text-[11px] font-semibold text-navy-900 transition hover:border-navy-700 hover:bg-navy-100"
+                            >
+                              <Pencil className="h-3 w-3" aria-hidden="true" />
+                              <span>Edit</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </td>
                     <td className="max-w-[320px] px-4 py-3 align-top">
                       <p className="font-medium text-slate-900">{issue.message}</p>

@@ -1,5 +1,5 @@
 export function buildDefaultXmlFilename(date: Date = new Date()): string {
-  const y = date.getFullYear();
+  const y = Math.max(2027, date.getFullYear());
   const m = String(date.getMonth() + 1).padStart(2, '0');
   const d = String(date.getDate()).padStart(2, '0');
   return `CekXML-Faktur-Keluaran-${y}${m}${d}.xml`;

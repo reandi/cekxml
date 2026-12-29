@@ -8,13 +8,14 @@ Aplikasi web statis + PWA berbahasa Indonesia untuk memvalidasi file Excel 2-she
 
 ## Fitur Utama
 
-1. Validasi 2-sheet `Faktur` & `DetailFaktur` dengan pengecekan relasi `Baris`.
-2. Deteksi anti-potong digit NPWP 16 digit & ID TKU 22 digit (termasuk format ilmiah `E+`).
-3. Deteksi & pembersihan otomatis karakter kontrol (`< 0x20`), spasi berlebih, NBSP, serta escaping karakter XML (`&`, `<`, `>`, `"`, `'`) memakai `XMLBuilder` dari `fast-xml-parser`.
-4. Konversi otomatis *Excel serial date* (mis. `46023` → `2026-01-01`) dan `DD/MM/YYYY` ke ISO `YYYY-MM-DD`.
-5. Pemeriksaan konsistensi `DPPNilaiLain` (`11/12 × DPP`) dan `PPN` (`12%`) untuk `KodeTransaksi` `04`.
-6. Input opsional NPWP 16 Digit Penjual (`<TIN>`), otomatis terisi dari 16 digit pertama `IDTKUPenjual` jika valid.
-7. 8 halaman panduan praktis mengatasi error impor XML Coretax.
+1. **Tab 1 — Konversi Excel → XML:** Validasi 2-sheet `Faktur` & `DetailFaktur` dengan pengecekan relasi `Baris`, edit nilai inline langsung di tabel error, tombol cepat **Hitung Ulang PPN Kode 04**, **Hapus Baris Yatim**, dan **Unduh Excel Perbaikan (`.xlsx`)**.
+2. **Tab 2 — Validasi File `.xml`:** Cek file `.xml` keluaran ERP/Accurate (upload atau paste) terhadap UTF-8 BOM + pembersih BOM otomatis, sintaks XML, struktur `TaxInvoiceBulk`, NPWP 16 digit, ID TKU 22 digit, format angka titik, dan PPN kode 04.
+3. Deteksi anti-potong digit NPWP 16 digit & ID TKU 22 digit (termasuk format ilmiah `E+`) serta penanganan aman angka desimal 3 digit pada `Qty` (`W_QTY_AMBIGUOUS`).
+4. Deteksi & pembersihan otomatis karakter kontrol (`< 0x20`), spasi berlebih, NBSP, serta escaping karakter XML (`&`, `<`, `>`, `"`, `'`) memakai `XMLBuilder` dari `fast-xml-parser`.
+5. Konversi otomatis *Excel serial date* (mis. `46388` → `2027-01-01`) dan `DD/MM/YYYY` ke ISO `YYYY-MM-DD`.
+6. Pemeriksaan konsistensi `DPPNilaiLain` (`11/12 × DPP`) dan `PPN` (`12%`) untuk `KodeTransaksi` `04`.
+7. Input opsional NPWP 16 Digit Penjual (`<TIN>`), otomatis terisi dari 16 digit pertama `IDTKUPenjual` jika valid, plus opsi darurat tetap unduh XML untuk uji coba.
+8. 8 halaman panduan praktis mengatasi error impor XML Coretax.
 
 ## Menjalankan Secara Lokal
 

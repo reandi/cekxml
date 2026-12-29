@@ -25,7 +25,7 @@ function formatFieldValue(rawText: string, rawNum: number | null, key: string, t
 
   if (type === 'number') {
     if (rawNum !== null) return formatXmlNumber(rawNum);
-    const parsed = parseNumberLoose(rawText);
+    const parsed = parseNumberLoose(rawText, { preferDecimalDot: key === 'JumlahBarangJasa' });
     return parsed.value !== null ? formatXmlNumber(parsed.value) : '0.00';
   }
 

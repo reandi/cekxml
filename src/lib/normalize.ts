@@ -87,18 +87,29 @@ export function formatRate(n: number): string {
 export interface ParsedNumber {
   value: number | null;
   hadSeparators: boolean;
+  ambiguousDecimalDot: boolean;
 }
 
-export function parseNumberLoose(raw: string | number): ParsedNumber {
+export interface ParseNumberOptions {
+  preferDecimalDot?: boolean;
+}
+
+export function parseNumberLoose(
+  raw: string | number,
+  options: ParseNumberOptions = {},
+): ParsedNumber {
   if (typeof raw === 'number') {
-    if (!Number.isFinite(raw)) return { value: null, hadSeparators: false };
-    return { value: raw, hadSeparators: false };
+    if (!Number.isFinite(raw)) {
+      return { value: null, hadSeparators: false, ambiguousDecimalDot: false };
+    }
+    return { value: raw, hadSeparators: false, ambiguousDecimalDot: false };
   }
 
   let s = raw.replace(/\u00a0/g, ' ').trim();
-  if (!s) return { value: null, hadSeparators: false };
+  if (!s) return { value: null, hadSeparators: false, ambiguousDecimalDot: false };
 
   let hadSeparators = false;
+  let ambiguousDecimalDot = false;
 
   // Bersihkan prefiks mata uang dan spasi
   if (/^(rp|idr)\.?/i.test(s)) {
@@ -124,7 +135,7 @@ export function parseNumberLoose(raw: string | number): ParsedNumber {
   }
 
   if (!s || !/^[\d.,]+$/.test(s)) {
-    return { value: null, hadSeparators };
+    return { value: null, hadSeparators, ambiguousDecimalDot };
   }
 
   const commaCount = (s.match(/,/g) ?? []).length;
@@ -155,7 +166,6 @@ export function parseNumberLoose(raw: string | number): ParsedNumber {
     hadSeparators = true;
     const [intPart, fracPart] = s.split(',');
     if (fracPart.length === 3 && intPart.length >= 1 && intPart.length <= 3) {
-      // Ambigu, cek apakah seperti 1,000 → ribuan
       normalized = `${intPart}${fracPart}`;
     } else {
       // Desimal koma: 123,45
@@ -164,20 +174,22 @@ export function parseNumberLoose(raw: string | number): ParsedNumber {
   } else if (dotCount === 1) {
     const [intPart, fracPart] = s.split('.');
     if (fracPart.length === 3 && intPart.length >= 1 && intPart.length <= 3 && !intPart.startsWith('0')) {
-      // Kasus seperti "10.000" atau "1.000" → kemungkinan pemisah ribuan ID
-      // Namun untuk harga/qty kecil seperti 1.250 bisa desimal, treat sebagai angka biasa bila sudah tanpa koma?
-      // Lebih aman untuk input pajak IDR: 1.000 sering ribuan jika >= 4 digit total.
-      // Untuk menjaga konsistensi dengan 1234.567 (frac 3, int 4), hanya konversi bila intPart <= 3.
-      normalized = `${intPart}${fracPart}`;
-      hadSeparators = true;
+      if (options.preferDecimalDot) {
+        // Pada Qty (mis. "1.500" / "2.250"), perlakukan sebagai desimal dan beri peringatan ambigu
+        normalized = s;
+        ambiguousDecimalDot = true;
+      } else {
+        normalized = `${intPart}${fracPart}`;
+        hadSeparators = true;
+      }
     } else {
       normalized = s;
     }
   }
 
   const num = Number(normalized);
-  if (!Number.isFinite(num)) return { value: null, hadSeparators };
-  return { value: sign * num, hadSeparators };
+  if (!Number.isFinite(num)) return { value: null, hadSeparators, ambiguousDecimalDot };
+  return { value: sign * num, hadSeparators, ambiguousDecimalDot };
 }
 
 export function cleanText(s: string): string {

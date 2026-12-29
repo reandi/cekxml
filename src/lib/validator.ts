@@ -381,7 +381,7 @@ export function validateDataset(ds: Dataset, options: ValidateOptions = {}): Val
           column: 'TanggalFaktur',
           value: dateCell.display || dateCell.text,
           message: `TanggalFaktur "${dateCell.display || dateCell.text}" tidak dapat dikenali sebagai tanggal valid.`,
-          hint: 'Perbaiki tanggal menjadi YYYY-MM-DD (mis. 2026-01-15).',
+          hint: 'Perbaiki tanggal menjadi YYYY-MM-DD (mis. 2027-01-15).',
           fixable: false,
           guideSlug: 'format-tanggal-excel-xml-coretax',
         });
@@ -813,7 +813,8 @@ export function validateDataset(ds: Dataset, options: ValidateOptions = {}): Val
       if (cell.kind === 'number' && cell.num !== null) {
         numericMap[col.key] = cell.num;
       } else {
-        const parsed = parseNumberLoose(cell.text);
+        const isQty = col.key === 'JumlahBarangJasa';
+        const parsed = parseNumberLoose(cell.text, { preferDecimalDot: isQty });
         if (parsed.value === null) {
           numericMap[col.key] = null;
           pushIssue({
@@ -831,7 +832,24 @@ export function validateDataset(ds: Dataset, options: ValidateOptions = {}): Val
           });
         } else {
           numericMap[col.key] = parsed.value;
-          if (parsed.hadSeparators) {
+          if (isQty && parsed.ambiguousDecimalDot) {
+            const trimmedVal = cell.text.trim();
+            const withoutDot = trimmedVal.replace(/\./g, '');
+            const spokenHint = withoutDot === '1500' ? 'seribu lima ratus' : withoutDot;
+            pushIssue({
+              code: 'W_QTY_AMBIGUOUS',
+              severity: 'warning',
+              sheet: 'DetailFaktur',
+              excelRow,
+              baris: baris || '-',
+              column: col.key,
+              value: trimmedVal,
+              message: `Format Qty '${trimmedVal}' terbaca sebagai desimal (${parsed.value}). Jika maksud Anda ${spokenHint}, tulis tanpa titik (${withoutDot}).`,
+              hint: `Biarkan bila memang desimal (${parsed.value}), atau klik Edit lalu tulis ${withoutDot} tanpa titik jika maksudnya ribuan.`,
+              fixable: false,
+              guideSlug: 'pembulatan-dpp-ppn-coretax',
+            });
+          } else if (parsed.hadSeparators) {
             pushIssue({
               code: 'W_NUMBER_TEXT',
               severity: 'warning',
@@ -1018,7 +1036,9 @@ function fixRow(row: RawRow, columns: readonly ColumnDef[]): { row: RawRow; chan
       }
     } else if (col.type === 'number' || col.type === 'rate') {
       if (cell.kind !== 'number') {
-        const parsed = parseNumberLoose(cell.text);
+        const parsed = parseNumberLoose(cell.text, {
+          preferDecimalDot: col.key === 'JumlahBarangJasa',
+        });
         if (parsed.value !== null && parsed.hadSeparators) {
           const formatted = col.type === 'rate' ? formatRate(parsed.value) : formatXmlNumber(parsed.value);
           newCells[col.key] = {
@@ -1066,6 +1086,133 @@ export function autoFixDataset(ds: Dataset): AutoFixResult {
       detail: newDetail,
     },
     changes: totalChanges,
+  };
+}
+
+export function updateDatasetCell(
+  ds: Dataset,
+  sheet: 'Faktur' | 'DetailFaktur',
+  excelRow: number,
+  column: string,
+  nextValue: string,
+): Dataset {
+  const validCols = sheet === 'Faktur' ? FAKTUR_COLUMNS : DETAIL_COLUMNS;
+  if (!validCols.some((c) => c.key === column)) {
+    return ds;
+  }
+
+  const updateRows = (rows: RawRow[]): RawRow[] =>
+    rows.map((row) => {
+      if (row.__row !== excelRow) return row;
+      return {
+        ...row,
+        cells: {
+          ...row.cells,
+          // Wajib disimpan sebagai tipe string agar NPWP 16 digit & ID TKU 22 digit tetap utuh 100%
+          [column]: makeTextCell(nextValue),
+        },
+      };
+    });
+
+  if (sheet === 'Faktur') {
+    return { ...ds, faktur: updateRows(ds.faktur) };
+  }
+  return { ...ds, detail: updateRows(ds.detail) };
+}
+
+export interface RecalculateVatResult {
+  dataset: Dataset;
+  updatedRows: number;
+}
+
+export function recalculateVatCode04(ds: Dataset): RecalculateVatResult {
+  const fakturTrxCode = new Map<string, string>();
+  for (const row of ds.faktur) {
+    const baris = cleanText(getCell(row, 'Baris').text);
+    const trx = padTrxCode(getCell(row, 'KodeTransaksi').text.trim());
+    if (baris) fakturTrxCode.set(baris, trx);
+  }
+
+  let updatedRows = 0;
+
+  const newDetail = ds.detail.map((row) => {
+    const baris = cleanText(getCell(row, 'Baris').text);
+    if (fakturTrxCode.get(baris) !== '04') return row;
+
+    const dppCell = getCell(row, 'DPP');
+    const dppVal =
+      dppCell.kind === 'number' && dppCell.num !== null
+        ? dppCell.num
+        : parseNumberLoose(dppCell.text).value;
+    if (dppVal === null) return row;
+
+    const expectedOther = round2((dppVal * 11) / 12);
+    const expectedVat = round2((expectedOther * 12) / 100);
+
+    const curOtherCell = getCell(row, 'DPPNilaiLain');
+    const curRateCell = getCell(row, 'TarifPPN');
+    const curVatCell = getCell(row, 'PPN');
+
+    const curOther =
+      curOtherCell.kind === 'number' && curOtherCell.num !== null
+        ? curOtherCell.num
+        : parseNumberLoose(curOtherCell.text).value;
+    const curRate =
+      curRateCell.kind === 'number' && curRateCell.num !== null
+        ? curRateCell.num
+        : parseNumberLoose(curRateCell.text).value;
+    const curVat =
+      curVatCell.kind === 'number' && curVatCell.num !== null
+        ? curVatCell.num
+        : parseNumberLoose(curVatCell.text).value;
+
+    const needsOther = curOther === null || Math.abs(curOther - expectedOther) > 1;
+    const needsRate = curRate === null || Math.abs(curRate - 12) > 0.01;
+    const needsVat = curVat === null || Math.abs(curVat - expectedVat) > 1;
+
+    if (!needsOther && !needsRate && !needsVat) return row;
+
+    updatedRows++;
+    const otherStr = formatXmlNumber(expectedOther);
+    const vatStr = formatXmlNumber(expectedVat);
+
+    return {
+      ...row,
+      cells: {
+        ...row.cells,
+        DPPNilaiLain: { text: otherStr, num: expectedOther, kind: 'number' as const, display: otherStr },
+        TarifPPN: { text: '12', num: 12, kind: 'number' as const, display: '12' },
+        PPN: { text: vatStr, num: expectedVat, kind: 'number' as const, display: vatStr },
+      },
+    };
+  });
+
+  return {
+    dataset: { ...ds, detail: newDetail },
+    updatedRows,
+  };
+}
+
+export interface RemoveOrphansResult {
+  dataset: Dataset;
+  removedCount: number;
+}
+
+export function removeOrphanDetails(ds: Dataset): RemoveOrphansResult {
+  const validBaris = new Set<string>();
+  for (const row of ds.faktur) {
+    const baris = cleanText(getCell(row, 'Baris').text);
+    if (baris) validBaris.add(baris);
+  }
+
+  const kept = ds.detail.filter((row) => {
+    const baris = cleanText(getCell(row, 'Baris').text);
+    return baris !== '' && validBaris.has(baris);
+  });
+
+  return {
+    dataset: { ...ds, detail: kept },
+    removedCount: ds.detail.length - kept.length,
   };
 }
 

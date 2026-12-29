@@ -236,20 +236,20 @@ export const GUIDES: readonly Guide[] = [
   },
   {
     slug: 'format-tanggal-excel-xml-coretax',
-    title: 'Memperbaiki Format Tanggal Excel (46023, DD/MM/YYYY) Menjadi YYYY-MM-DD untuk XML Coretax',
+    title: 'Memperbaiki Format Tanggal Excel (46388, DD/MM/YYYY) Menjadi YYYY-MM-DD untuk XML Coretax',
     metaTitle: 'Format Tanggal Excel ke XML Coretax (YYYY-MM-DD) | CekXML',
     description:
-      'Mengapa tanggal Excel berubah jadi angka 46023 atau terbalik bulan-tanggal, dan cara mengubahnya ke format ISO YYYY-MM-DD yang aman untuk Coretax.',
+      'Mengapa tanggal Excel berubah jadi angka 46388 atau terbalik bulan-tanggal, dan cara mengubahnya ke format ISO YYYY-MM-DD yang aman untuk Coretax.',
     category: 'Tanggal & Angka',
-    errorMessage: 'The string "46023" or "15/01/2026" is not a valid xs:date value.',
+    errorMessage: 'The string "46388" or "15/01/2027" is not a valid xs:date value.',
     intro: [
-      'Salah satu kejutan paling umum saat membaca file Excel untuk keperluan pajak adalah kolom tanggal yang tampak rapi seperti "15/01/2026" ternyata tersimpan di dalam file sebagai angka serial 46037. Di balik layar, Excel menghitung tanggal sebagai jumlah hari sejak akhir Desember 1899 (epoch 1899-12-30).',
-      'Selain masalah serial number, perbedaan Regional Settings komputer Windows juga kerap membalik hari dan bulan. Tanggal 5 Maret 2026 (05/03/2026 pada komputer format Indonesia) bisa terbaca sebagai 3 Mei 2026 pada komputer atau skrip berformat Amerika (MM/DD/YYYY). Untuk XML Coretax, format yang aman dan tidak ambigu adalah ISO 8601: YYYY-MM-DD.',
+      'Salah satu kejutan paling umum saat membaca file Excel untuk keperluan pajak adalah kolom tanggal yang tampak rapi seperti "15/01/2027" ternyata tersimpan di dalam file sebagai angka serial 46402. Di balik layar, Excel menghitung tanggal sebagai jumlah hari sejak akhir Desember 1899 (epoch 1899-12-30).',
+      'Selain masalah serial number, perbedaan Regional Settings komputer Windows juga kerap membalik hari dan bulan. Tanggal 5 Maret 2027 (05/03/2027 pada komputer format Indonesia) bisa terbaca sebagai 3 Mei 2027 pada komputer atau skrip berformat Amerika (MM/DD/YYYY). Untuk XML Coretax, format yang aman dan tidak ambigu adalah ISO 8601: YYYY-MM-DD.',
     ],
     causes: [
       {
         title: 'Sel bertipe Date/General menghasilkan angka serial',
-        body: 'Contoh nyata: 1 Januari 2026 disimpan Excel sebagai angka 46023. Jika langsung ditarik tanpa konversi, XML berisi <TaxInvoiceDate>46023</TaxInvoiceDate> dan pasti ditolak.',
+        body: 'Contoh nyata: 1 Januari 2027 disimpan Excel sebagai angka 46388. Jika langsung ditarik tanpa konversi, XML berisi <TaxInvoiceDate>46388</TaxInvoiceDate> dan pasti ditolak.',
       },
       {
         title: 'Format DD/MM/YYYY belum diubah ke YYYY-MM-DD',
@@ -257,7 +257,7 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         title: 'Salah ketik tanggal yang tidak ada di kalender',
-        body: 'Input seperti 31/02/2026 atau 29/02/2025 (bukan tahun kabisat) akan memicu kegagalan validasi tanggal.',
+        body: 'Input seperti 31/02/2027 atau 29/02/2027 (bukan tahun kabisat) akan memicu kegagalan validasi tanggal.',
       },
       {
         title: 'Pergeseran satu hari karena zona waktu (UTC vs WIB)',
@@ -267,17 +267,17 @@ export const GUIDES: readonly Guide[] = [
     table: {
       headers: ['Isi di Sel Excel', 'Masalah', 'Format Benar XML'],
       rows: [
-        ['46023 (angka serial)', 'Tidak valid sebagai xs:date', '2026-01-01'],
-        ['15/01/2026 (string)', 'Rawan tertukar DD/MM vs MM/DD', '2026-01-15'],
-        ['15-01-2026', 'Urutan dan pemisah belum ISO', '2026-01-15'],
-        ['31/02/2026', 'Tanggal tidak ada di kalender', 'Perbaiki ke tanggal valid'],
-        ['2026-01-15 (Text)', 'Format sudah tepat', '2026-01-15'],
+        ['46388 (angka serial)', 'Tidak valid sebagai xs:date', '2027-01-01'],
+        ['15/01/2027 (string)', 'Rawan tertukar DD/MM vs MM/DD', '2027-01-15'],
+        ['15-01-2027', 'Urutan dan pemisah belum ISO', '2027-01-15'],
+        ['31/02/2027', 'Tanggal tidak ada di kalender', 'Perbaiki ke tanggal valid'],
+        ['2027-01-15 (Text)', 'Format sudah tepat', '2027-01-15'],
       ],
     },
     steps: [
       'Di Excel, jika ingin menulis tanggal langsung sebagai teks, ubah format kolom TanggalFaktur menjadi Text (@) sebelum mengetik, lalu isi dengan pola YYYY-MM-DD.',
       'Jika data sudah terlanjur berisi tanggal Excel atau format DD/MM/YYYY, Anda bisa memakai rumus bantu =TEXT(B2;"yyyy-mm-dd") lalu Paste Values (gunakan koma atau titik koma sesuai pengaturan Windows Anda).',
-      'Atau lebih cepat: unggah file Excel apa adanya ke CekXML. Sistem otomatis mengenali angka serial Excel (contoh 46023 → 2026-01-01) dan pola DD/MM/YYYY dengan perhitungan UTC agar tidak bergeser satu hari.',
+      'Atau lebih cepat: unggah file Excel apa adanya ke CekXML. Sistem otomatis mengenali angka serial Excel (contoh 46388 → 2027-01-01) dan pola DD/MM/YYYY dengan perhitungan UTC agar tidak bergeser satu hari.',
       'Klik tombol "Perbaiki Otomatis (Karakter, Spasi & Tanggal)" untuk mengonversi seluruh baris TanggalFaktur menjadi ISO YYYY-MM-DD.',
       'Periksa hasil konversi pada Preview XML untuk memastikan bulan dan tanggal sudah sesuai invoice asli, terutama untuk tanggal antara 01 sampai 12.',
     ],
@@ -285,18 +285,18 @@ export const GUIDES: readonly Guide[] = [
       {
         heading: 'Waspada tanggal 01 sampai 12',
         paragraphs: [
-          'Untuk tanggal seperti 15/01/2026, manusia maupun program langsung tahu 15 adalah hari karena tidak ada bulan ke-15. Sebaliknya, pada 04/05/2026 kedua angka bisa sah sebagai hari maupun bulan. Oleh sebab itu, biasakan selalu mengonfirmasi sampel tanggal di awal bulan setelah melakukan ekspor dari sistem akuntansi.',
+          'Untuk tanggal seperti 15/01/2027, manusia maupun program langsung tahu 15 adalah hari karena tidak ada bulan ke-15. Sebaliknya, pada 04/05/2027 kedua angka bisa sah sebagai hari maupun bulan. Oleh sebab itu, biasakan selalu mengonfirmasi sampel tanggal di awal bulan setelah melakukan ekspor dari sistem akuntansi.',
         ],
       },
     ],
     faq: [
       {
-        q: 'Mengapa 46023 berubah menjadi 2026-01-01?',
-        a: 'Dalam sistem tanggal Excel Windows (1900 date system), hari ke-46023 dihitung dari titik acuan 30 Desember 1899 bertepatan dengan 1 Januari 2026.',
+        q: 'Mengapa 46388 berubah menjadi 2027-01-01?',
+        a: 'Dalam sistem tanggal Excel Windows (1900 date system), hari ke-46388 dihitung dari titik acuan 30 Desember 1899 bertepatan dengan 1 Januari 2027.',
       },
       {
-        q: 'Apakah CekXML menganggap 05/03/2026 sebagai 5 Maret atau 3 Mei?',
-        a: 'CekXML memprioritaskan konvensi Indonesia (DD/MM/YYYY), sehingga 05/03/2026 diartikan sebagai 5 Maret 2026.',
+        q: 'Apakah CekXML menganggap 05/03/2027 sebagai 5 Maret atau 3 Mei?',
+        a: 'CekXML memprioritaskan konvensi Indonesia (DD/MM/YYYY), sehingga 05/03/2027 diartikan sebagai 5 Maret 2027.',
       },
     ],
   },
